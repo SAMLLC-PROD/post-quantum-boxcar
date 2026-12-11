@@ -307,7 +307,9 @@ def test_hs_resolves_target_once(monkeypatch):
 
     def counting(*a, **k):
         calls.append(a[0])
-        return real(*a, **k)
+        # The ping server listens on IPv4 only; where "localhost" resolves to ::1 first
+        # (CI runners, Alpine), keep the IPv4 answers so the connect reaches it.
+        return [r for r in real(*a, **k) if r[0] == socket.AF_INET]
     monkeypatch.setattr(socket, "getaddrinfo", counting)
     res = benchtool.hs(_args(target=f"localhost:{port}", n=20, warmup=2))
     assert res["n"] == 20
