@@ -1,0 +1,10 @@
+# Base images of the multi-arch build (ICD I-11), pinned by digest per arch.
+# Read 2026-12-04 with `docker buildx imagetools inspect --raw <ref>`.
+# Format: <ref> <index digest> <arch> <per-arch manifest digest>
+# docker-bake.hcl pins the index digest (PYTHON_BASE, ALPINE_BASE); the index
+# resolves to the per-arch manifests below. check-bases.sh re-reads the index
+# and fails if it no longer lists exactly these. Change both files together.
+python:3.15-alpine3.23 sha256:32f06114a111c2467804d06194c5584f16804a78cfaf427fb1fcbb0b3391d0f1 amd64 sha256:bc2b1bf5b34b9e34b93076615c5acf3ab380716bf9a9c6d801b7aefe5ca656af
+python:3.15-alpine3.23 sha256:32f06114a111c2467804d06194c5584f16804a78cfaf427fb1fcbb0b3391d0f1 arm64 sha256:0a260475dcb3611b97fbde9b57a85ca6c3d8e4ee4e2a05c2532dcd8be2e680db
+alpine:3.23 sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 amd64 sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332
+alpine:3.23 sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 arm64 sha256:5dda816445facf5f7282dc7689a333278834c74265ba25db2e2eb90509e3a9dd

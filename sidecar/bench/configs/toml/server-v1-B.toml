@@ -1,0 +1,34 @@
+# Bench server sidecar, v1 schema (ICD I-1). Config B: cnsa2 + classical_fallback; a classical-only client lands on secp384r1 + the P-384 cert.
+# Needs S1 merged: on v0 `--check` refuses it (exit 2) and run.sh records NOT RUNNABLE.
+config_version = 1
+
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "bench"
+mode = "inbound"
+listen = "0.0.0.0:9443"
+upstream = "127.0.0.1:8080"
+crypto_profile = "cnsa2"
+classical_fallback = true
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+classical_cert = "/pki/server-p384.crt"
+classical_key = "/pki/server-p384.key"
+trust = ["/pki/root-mldsa87.crt", "/pki/root-p384.crt"]
+allowed_peers = "/pki/pins-all.txt"
+
+[[listener]]
+name = "http"
+mode = "inbound"
+listen = "0.0.0.0:9444"
+upstream = "127.0.0.1:8081"
+crypto_profile = "cnsa2"
+classical_fallback = true
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+classical_cert = "/pki/server-p384.crt"
+classical_key = "/pki/server-p384.key"
+trust = ["/pki/root-mldsa87.crt", "/pki/root-p384.crt"]
+allowed_peers = "/pki/pins-all.txt"

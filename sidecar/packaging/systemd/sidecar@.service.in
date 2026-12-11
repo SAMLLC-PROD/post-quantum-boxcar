@@ -1,0 +1,120 @@
+# {{SYSTEMD_UNIT}}: the sidecar under systemd, running the signed image (ICD I-7).
+# TEMPLATE: install with `sh render-unit.sh DESTDIR` (writes DESTDIR/{{SYSTEMD_UNIT}}
+# with the product name filled in from lattice_sidecar/product.py).
+#
+# One instance per config:  systemctl enable --now {{PRODUCT_NAME}}@NAME
+#   /etc/lattice-sidecar/NAME.toml   the config (read-only in the container)
+#   /etc/lattice-sidecar/NAME.env    SIDECAR_IMAGE=<image by digest>  (upgrade.sh rewrites it)
+#   /etc/lattice-sidecar/pki/NAME/   key material, handed over with LoadCredential=.
+#                                    In the config write ${CREDENTIALS_DIRECTORY}/pki_<file>,
+#                                    e.g. key = "${CREDENTIALS_DIRECTORY}/pki_server-mldsa87.key".
+# The service runs as the system user %p (uid/gid 10001 = the image's user, so
+# the credential files systemd hands it are readable inside the container),
+# which must be in the docker group. See ../README-install.md.
+#
+# Exit codes (ICD I-6): 0 stop / 1 runtime error (restarted) / 2 config error,
+# 3 environment unsupported, 64 usage error (NOT restarted: fix and start again).
+# The --check pre-flight is the first step of ExecStart= (not ExecStartPre=), so a
+# config error from it is not restarted either (ICR-3-S6).
+# ExecReload sends SIGHUP (reload, ICD I-9).
+#
+# Runtime: docker by default. The hardening below confines the docker CLIENT
+# process; the sidecar's own confinement is the `run` flags (read-only root,
+# uid 10001, no capabilities, no-new-privileges). podman: see podman.conf.
+
+[Unit]
+Description={{PRODUCT_NAME}} PQC TLS sidecar (%i)
+After=network-online.target docker.service
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+Environment=SIDECAR_RUNTIME=docker
+Environment=SIDECAR_NETWORK=host
+Environment=SIDECAR_RUN_ARGS=
+Environment=DOCKER_CONFIG=%t/%p/%i/.docker
+EnvironmentFile=/etc/lattice-sidecar/%i.env
+User=%p
+Group=%p
+SupplementaryGroups=docker
+LoadCredential=pki:/etc/lattice-sidecar/pki/%i
+RuntimeDirectory=%p/%i
+RuntimeDirectoryMode=0750
+
+ExecStartPre=-/usr/bin/env ${SIDECAR_RUNTIME} rm -f %p-%i
+# One shell, so the pre-flight's exit code is the MAIN process's (ICD I-7, ICR-3-S6):
+# RestartPreventExitStatus= applies to the main process only, so a --check in
+# ExecStartPre= exiting 2 was restarted until the start limit. Here:
+#  1. SIDECAR_RUN_ARGS is extra `run` flags as plain words: letters, digits, blanks
+#     and _ . / : = , @ + - only (no quotes, no shell syntax), else exit 64.
+#     Globbing is off (set -f); the value is never printed.
+#  2. pre-flight: the same image, config and credentials, no network, `--check`;
+#     a non-zero exit (2 config, 3 environment, 64 usage) ends the unit with that code.
+#  3. exec the sidecar: its exit code is the unit's.
+# Every $$VAR is expanded by sh from the unit's environment, not by systemd.
+ExecStart=/bin/sh -c 'set -f; \
+    case "$$SIDECAR_RUN_ARGS" in *[![:alnum:][:blank:]_./:=,@+-]*) \
+      echo "SIDECAR_RUN_ARGS: only letters, digits, blanks and _./:=,@+- are allowed" >&2; exit 64;; esac; \
+    "$$SIDECAR_RUNTIME" run --rm --pull=never --network none \
+      --read-only --user 10001:10001 --cap-drop ALL --security-opt no-new-privileges \
+      -v /etc/lattice-sidecar/%i.toml:/etc/lattice-sidecar/sidecar.toml:ro \
+      -v %d:/run/credentials:ro -e CREDENTIALS_DIRECTORY=/run/credentials \
+      "$$SIDECAR_IMAGE" --check || exit $$?; \
+    exec "$$SIDECAR_RUNTIME" run --rm --pull=never --name %p-%i \
+      --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+      --user 10001:10001 --cap-drop ALL --security-opt no-new-privileges \
+      --network "$$SIDECAR_NETWORK" \
+      -v /etc/lattice-sidecar/%i.toml:/etc/lattice-sidecar/sidecar.toml:ro \
+      -v %d:/run/credentials:ro -e CREDENTIALS_DIRECTORY=/run/credentials \
+      -v %t/%p/%i:/run/lattice-sidecar \
+      $$SIDECAR_RUN_ARGS "$$SIDECAR_IMAGE"'
+# "started" = /ready answers 200 on the configured admin address (or admin is off).
+# stderr is dropped: until the pre-flight is done the container does not exist yet,
+# and the healthcheck itself prints nothing (ICD I-4).
+ExecStartPost=/bin/sh -c 'i=0; while [ $i -lt 60 ]; do ${SIDECAR_RUNTIME} exec %p-%i python /app/healthcheck.py 2>/dev/null && exit 0; i=$((i+1)); sleep 1; done; exit 1'
+ExecReload=/usr/bin/env ${SIDECAR_RUNTIME} kill --signal HUP %p-%i
+ExecStop=/usr/bin/env ${SIDECAR_RUNTIME} stop -t 15 %p-%i
+ExecStopPost=-/usr/bin/env ${SIDECAR_RUNTIME} rm -f %p-%i
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=2 3 64
+TimeoutStartSec=120
+TimeoutStopSec=30
+
+# Hardening (ICD I-7 set first, then the rest systemd-analyze security scores).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+UMask=0077
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# The docker client only talks to the daemon's unix socket.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,45 @@
+# S3 legacy matrix, inbound sidecar: wave 2 (needs S1 merged). Written to the frozen
+# ICD I-1 schema; NOT run in wave 1 (v0 code refuses config_version and the v1 keys).
+
+config_version = 1
+
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "link"
+mode = "inbound"
+listen = "0.0.0.0:9443"
+upstream = "127.0.0.1:${APP_PORT}"
+crypto_profile = "cnsa2"
+classical_fallback = false
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+trust = ["/pki/root-mldsa87.crt"]
+allowed_peers = "/pki/pins.txt"
+
+# Twin for pqc-scan: the link's crypto profile, fallback setting and server identity, but
+# NOT identical to the link: no `trust` and no `allowed_peers`, so no client certificate is
+# required (pqc-scan has none). The link additionally sends its trust root in the chain;
+# run.sh gates on link == twin (exit code, worst grade, accepted groups).
+[[listener]]
+name = "twin-strict"
+mode = "inbound"
+listen = "0.0.0.0:9444"
+upstream = "127.0.0.1:${APP_PORT}"
+crypto_profile = "cnsa2"
+classical_fallback = false
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+
+[[listener]]
+name = "twin-fallback"
+mode = "inbound"
+listen = "0.0.0.0:9445"
+upstream = "127.0.0.1:${APP_PORT}"
+crypto_profile = "cnsa2"
+classical_fallback = true
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+classical_cert = "/pki/server-p384.crt"
+classical_key = "/pki/server-p384.key"

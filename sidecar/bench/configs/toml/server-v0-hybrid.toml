@@ -1,0 +1,32 @@
+# Bench server sidecar, v0 schema: the half-pair configs Bh0 and Dh0 (the bench
+# tool is the TLS client; the SAME server config serves both, so Dh0 - Bh0 is the
+# PQC cost on the server side with nothing else changed). profile hybrid:
+# SecP384r1MLKEM1024 > MLKEM1024 > secp384r1; ML-DSA-87 cert + P-384 cert. mTLS + pins.
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "bench"
+mode = "inbound"
+listen = "0.0.0.0:9443"
+upstream = "127.0.0.1:8080"
+profile = "hybrid"
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+classical_cert = "/pki/server-p384.crt"
+classical_key = "/pki/server-p384.key"
+trust = ["/pki/root-mldsa87.crt", "/pki/root-p384.crt"]
+allowed_peers = "/pki/pins-all.txt"
+
+[[listener]]
+name = "http"
+mode = "inbound"
+listen = "0.0.0.0:9444"
+upstream = "127.0.0.1:8081"
+profile = "hybrid"
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+classical_cert = "/pki/server-p384.crt"
+classical_key = "/pki/server-p384.key"
+trust = ["/pki/root-mldsa87.crt", "/pki/root-p384.crt"]
+allowed_peers = "/pki/pins-all.txt"

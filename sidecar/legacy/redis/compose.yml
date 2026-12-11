@@ -1,0 +1,65 @@
+# S3 legacy matrix: Redis 7 (redis-cli, redis-benchmark, SUBSCRIBE). Run with: sh sidecar/legacy/run.sh redis
+# The server and client are STOCK images, pinned by digest, with no code change. Every
+# flag and env variable given to them is listed in sidecar/legacy/README.md.
+name: ${LEGACY_PROJECT:?run via sidecar/legacy/run.sh}
+
+services:
+  certgen:
+    extends: {file: ../common.yml, service: certgen}
+
+  server:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    pull_policy: never
+    networks:
+      legacy:
+        aliases: [server]
+
+  sidecar-in:
+    extends: {file: ../common.yml, service: sidecar-in}
+    network_mode: "service:server"
+    environment: {APP_PORT: "6379"}
+    depends_on:
+      certgen: {condition: service_completed_successfully}
+      server: {condition: service_started}
+
+  # Native-TLS configuration of the same stock server (scanned "before"; not on the sidecar path).
+  # Server flags only: TLS on :6380, plaintext port off, no client certs, the classical
+  # P-384/ECDSA-SHA384 test cert. uid 999 (the image's redis user), gid 10001 to read the key.
+  server-tls:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    pull_policy: never
+    profiles: [native-tls]
+    user: "999:10001"
+    command: ["redis-server", "--port", "0", "--tls-port", "6380", "--tls-cert-file", "/pki/server-p384.crt",
+              "--tls-key-file", "/pki/server-p384.key", "--tls-ca-cert-file", "/pki/root-p384.crt",
+              "--tls-auth-clients", "no"]
+    volumes: ["pki:/pki:ro"]
+    depends_on: {certgen: {condition: service_completed_successfully}}
+    networks:
+      legacy:
+        aliases: [server-tls]
+
+  client:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    pull_policy: never
+    entrypoint: ["sleep", "100000"]
+    networks: [legacy]
+
+  sidecar-out:
+    extends: {file: ../common.yml, service: sidecar-out}
+    network_mode: "service:client"
+    environment: {APP_PORT: "6379"}
+    depends_on:
+      sidecar-in: {condition: service_healthy}
+      client: {condition: service_started}
+
+
+  probe:
+    extends: {file: ../common.yml, service: probe}
+    network_mode: "service:client"
+
+networks:
+  legacy: {}
+
+volumes:
+  pki: {}

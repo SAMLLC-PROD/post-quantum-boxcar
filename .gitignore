@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# Local harness output (interop, legacy, bench, build): never committed
+/results/

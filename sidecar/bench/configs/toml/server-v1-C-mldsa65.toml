@@ -1,0 +1,36 @@
+# Bench server sidecar, v1 schema (ICD I-1). Config C-mldsa65: web-compatible, ML-DSA-65 PQ slot + the required classical slot.
+# Needs S1 merged: on v0 `--check` refuses it (exit 2) and run.sh records NOT RUNNABLE.
+config_version = 1
+
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "bench"
+mode = "inbound"
+listen = "0.0.0.0:9443"
+upstream = "127.0.0.1:8080"
+crypto_profile = "web-compatible"
+classical_fallback = false
+web_pq_cert = true                 # serve the ML-DSA-65 slot (opt-in, ICR-1-S2 ruling 2026-12-08)
+cert = "/pki/server-mldsa65.crt"
+key = "/pki/server-mldsa65.key"
+classical_cert = "/pki/server-p256.crt"
+classical_key = "/pki/server-p256.key"
+trust = ["/pki/root-mldsa65.crt", "/pki/root-p384.crt"]
+allowed_peers = "/pki/pins-all.txt"
+
+[[listener]]
+name = "http"
+mode = "inbound"
+listen = "0.0.0.0:9444"
+upstream = "127.0.0.1:8081"
+crypto_profile = "web-compatible"
+classical_fallback = false
+web_pq_cert = true                 # serve the ML-DSA-65 slot (opt-in, ICR-1-S2 ruling 2026-12-08)
+cert = "/pki/server-mldsa65.crt"
+key = "/pki/server-mldsa65.key"
+classical_cert = "/pki/server-p256.crt"
+classical_key = "/pki/server-p256.key"
+trust = ["/pki/root-mldsa65.crt", "/pki/root-p384.crt"]
+allowed_peers = "/pki/pins-all.txt"

@@ -1,0 +1,9 @@
+Post-Quantum Boxcar
+Copyright 2026 Space Automation Machines LLC
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The container image built from this repository includes third-party software,
+each under its own licence: the Python runtime and Alpine Linux base image,
+and OpenSSL (Apache License 2.0). The release SBOM (SBOM.spdx.json) lists
+every package in the image with its licence.

@@ -1,0 +1,57 @@
+# Compose example: BOTH halves on one host, to try a PQC link end to end before
+# splitting them across two sites. ICD I-7.
+#
+#   client --plain--> outbound sidecar ==PQC TLS==> inbound sidecar --plain--> app
+#   (127.0.0.1:18080)   (outbound.toml)               ("partner.example")   (stand-in)
+#
+#   cp compose/pair.yml examples/inbound.toml examples/outbound.toml examples/env.example DEPLOY_DIR/
+#   cd DEPLOY_DIR && mv env.example .env   # set SIDECAR_IMAGE
+#   # pki/: server cert with SAN DNS:partner.example, client cert, root, pins.txt,
+#   #       server-pin.txt (examples/gen-test-pki.sh makes a throwaway set)
+#   docker compose -f pair.yml run --rm inbound --check
+#   docker compose -f pair.yml run --rm outbound --check
+#   docker compose -f pair.yml up -d
+#   curl http://127.0.0.1:18080/        # the app answers, over the PQC link
+#
+# The inbound sidecar answers to the name partner.example on the pair's network,
+# so examples/outbound.toml works unchanged. Same read-only rules as inbound.yml.
+
+x-sidecar: &sidecar
+  image: ${SIDECAR_IMAGE:?set SIDECAR_IMAGE in .env (image by digest, see env.example)}
+  read_only: true
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=16m
+  stop_grace_period: 15s
+  restart: unless-stopped
+
+services:
+  inbound:
+    <<: *sidecar
+    volumes:
+      - ${SIDECAR_INBOUND_CONFIG:-./inbound.toml}:/etc/lattice-sidecar/sidecar.toml:ro
+      - ${SIDECAR_PKI:-./pki}:/etc/lattice-sidecar/pki:ro
+    networks:
+      link:
+        aliases: [partner.example]
+      backend: {}
+
+  outbound:
+    <<: *sidecar
+    volumes:
+      - ${SIDECAR_OUTBOUND_CONFIG:-./outbound.toml}:/etc/lattice-sidecar/sidecar.toml:ro
+      - ${SIDECAR_PKI:-./pki}:/etc/lattice-sidecar/pki:ro
+    ports:
+      - "127.0.0.1:${SIDECAR_PUBLISH:-18080}:18080"
+    networks: [link]
+
+  app:
+    image: ${APP_IMAGE:-traefik/whoami:v1.11}
+    command: ["--port", "8080"]
+    networks: [backend]
+
+networks:
+  link: {}
+  backend: {}

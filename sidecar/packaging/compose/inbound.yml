@@ -1,0 +1,47 @@
+# Production compose example: ONE inbound sidecar (PQC TLS in front of your
+# unmodified app). Not the demo (sidecar/demo/ is the demo). ICD I-7.
+#
+#   cp compose/inbound.yml examples/inbound.toml examples/env.example DEPLOY_DIR/
+#   cd DEPLOY_DIR && mv inbound.toml sidecar.toml && mv env.example .env   # then edit both
+#   docker compose -f inbound.yml run --rm sidecar --check   # pre-flight, exit 0 = OK
+#   docker compose -f inbound.yml up -d
+#
+# .env sets SIDECAR_IMAGE to the image BY DIGEST, as RELEASE-MANIFEST.json gives
+# it after verify.sh passed (sidecar/packaging/upgrade/upgrade.sh rewrites it).
+# The config and key files are mounted read-only; the container's root
+# filesystem is read-only; the only writable path is a /tmp tmpfs. Admin
+# (/health /ready /about) listens on the container's loopback only: the image
+# HEALTHCHECK reads /ready there, and nothing publishes it.
+# Key files must be readable by uid/gid 10001 (e.g. chown -R 10001:10001 pki;
+# chmod 0400 pki/*.key).
+# `--profile example-app` also starts a stand-in app (traefik/whoami) as "app",
+# so the example config works as written; drop it for your own app.
+# Docker's restart policy cannot exclude exit codes: a config error (exit 2)
+# restarts until fixed. The systemd unit does not (RestartPreventExitStatus).
+
+services:
+  sidecar:
+    image: ${SIDECAR_IMAGE:?set SIDECAR_IMAGE in .env (image by digest, see env.example)}
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    volumes:
+      - ${SIDECAR_CONFIG:-./sidecar.toml}:/etc/lattice-sidecar/sidecar.toml:ro
+      - ${SIDECAR_PKI:-./pki}:/etc/lattice-sidecar/pki:ro
+    ports:
+      - "${SIDECAR_PUBLISH:-9443}:9443"
+    networks: [backend]
+    stop_grace_period: 15s
+    restart: unless-stopped
+
+  app:
+    profiles: [example-app]
+    image: ${APP_IMAGE:-traefik/whoami:v1.11}
+    command: ["--port", "8080"]
+    networks: [backend]
+
+networks:
+  backend: {}

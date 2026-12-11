@@ -1,0 +1,19 @@
+# S3 legacy matrix, outbound sidecar: wave 2 (needs S1 merged), ICD I-1 schema.
+
+config_version = 1
+
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "link"
+mode = "outbound"
+listen = "127.0.0.1:${APP_PORT}"
+upstream = "server:9443"
+server_name = "server"
+crypto_profile = "cnsa2"
+classical_fallback = false
+trust = ["/pki/root-mldsa87.crt"]
+cert = "/pki/client-known.crt"
+key = "/pki/client-known.key"
+allowed_peers = "/pki/server-pin.txt"

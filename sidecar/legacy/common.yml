@@ -1,0 +1,54 @@
+# Shared service definitions for the S3 legacy matrix. Each <app>/compose.yml
+# `extends` these. Run only through sidecar/legacy/run.sh, which exports the
+# image and project names from the ONE name constant (lattice_sidecar/product.py
+# via sidecar/product-name.sh). Plain `docker compose -f` stops with a message.
+#
+# Shape per app (packet S3): stock client --plaintext--> outbound sidecar (shares the
+# client's netns) ==PQC mTLS, pinned both ways==> inbound sidecar (shares the
+# server's netns) --plaintext--> stock server. Nothing publishes a host port.
+
+services:
+  certgen:
+    build:
+      context: ../..
+      dockerfile: sidecar/Dockerfile
+      target: certgen
+    image: ${CERTGEN_IMAGE_NAME:?run via sidecar/legacy/run.sh}:${LEGACY_TAG:?run via sidecar/legacy/run.sh}
+    network_mode: none
+    volumes:
+      - pki:/pki
+      - ./gen-pki.sh:/legacy/gen-pki.sh:ro
+    entrypoint: ["sh", "/legacy/gen-pki.sh", "/pki"]
+
+  # ONE build of the sidecar image per stack (review Major 2): only sidecar-in builds it.
+  # sidecar-out and probe run the same tag and never build or pull it, so both ends of the
+  # link run one image id (run.sh records both containers' ids and gates on them matching).
+  sidecar:
+    image: ${LEGACY_SIDECAR_IMAGE:?run via sidecar/legacy/run.sh}
+    pull_policy: never
+
+  sidecar-in:
+    image: ${LEGACY_SIDECAR_IMAGE:?run via sidecar/legacy/run.sh}
+    build:
+      context: ../..
+      dockerfile: sidecar/Dockerfile
+      target: sidecar
+      args:
+        PRODUCT_NAME: ${PRODUCT_NAME:?run via sidecar/legacy/run.sh}
+    volumes:
+      - pki:/pki:ro
+      - ./conf/${LEGACY_CONF:?run via sidecar/legacy/run.sh}/inbound.toml:/etc/lattice-sidecar/sidecar.toml:ro
+
+  sidecar-out:
+    extends: sidecar
+    volumes:
+      - pki:/pki:ro
+      - ./conf/${LEGACY_CONF:?run via sidecar/legacy/run.sh}/outbound.toml:/etc/lattice-sidecar/sidecar.toml:ro
+
+  # A raw socket client for the server-first check (python in the sidecar image; it
+  # is test tooling, not one of the apps under test). See server_first.py.
+  probe:
+    extends: sidecar
+    profiles: [tools]
+    volumes: ["./server_first.py:/legacy/server_first.py:ro"]
+    entrypoint: ["python", "/legacy/server_first.py"]

@@ -1,0 +1,19 @@
+# S3 legacy matrix, outbound sidecar (wave 1: v0 schema). Shares the stock
+# client's network namespace: the client talks plaintext to 127.0.0.1:APP_PORT,
+# the sidecar carries it over PQC mTLS to the inbound sidecar's link listener,
+# presents the pinned client-known identity and pins the server's ML-DSA-87 key.
+
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "link"
+mode = "outbound"
+listen = "127.0.0.1:${APP_PORT}"
+upstream = "server:9443"
+server_name = "server"
+profile = "pqc-only"
+trust = ["/pki/root-mldsa87.crt"]
+cert = "/pki/client-known.crt"
+key = "/pki/client-known.key"
+allowed_peers = "/pki/server-pin.txt"

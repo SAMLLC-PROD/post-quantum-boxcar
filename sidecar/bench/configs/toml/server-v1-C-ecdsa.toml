@@ -1,0 +1,30 @@
+# Bench server sidecar, v1 schema (ICD I-1). Config C-ecdsa: web-compatible, classical (ECDSA P-256) identity only.
+# Needs S1 merged: on v0 `--check` refuses it (exit 2) and run.sh records NOT RUNNABLE.
+config_version = 1
+
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "bench"
+mode = "inbound"
+listen = "0.0.0.0:9443"
+upstream = "127.0.0.1:8080"
+crypto_profile = "web-compatible"
+classical_fallback = false
+classical_cert = "/pki/server-p256.crt"
+classical_key = "/pki/server-p256.key"
+trust = ["/pki/root-p384.crt"]
+allowed_peers = "/pki/pins-all.txt"
+
+[[listener]]
+name = "http"
+mode = "inbound"
+listen = "0.0.0.0:9444"
+upstream = "127.0.0.1:8081"
+crypto_profile = "web-compatible"
+classical_fallback = false
+classical_cert = "/pki/server-p256.crt"
+classical_key = "/pki/server-p256.key"
+trust = ["/pki/root-p384.crt"]
+allowed_peers = "/pki/pins-all.txt"

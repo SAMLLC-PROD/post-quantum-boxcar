@@ -1,0 +1,31 @@
+# Demo sidecar in front of an UNMODIFIED HTTP app (traefik/whoami on :8080,
+# sharing this sidecar's network namespace, so "localhost").
+# Key material is mounted read-only at /pki from the certgen volume.
+
+[admin]
+listen = "0.0.0.0:9901"
+
+# Public listener: hybrid. PQC peers get P-384+ML-KEM-1024 and an ML-DSA-87
+# identity; classical-only peers still connect (P-384 / ECDSA cert).
+[[listener]]
+name = "public"
+mode = "inbound"
+listen = "0.0.0.0:8443"
+upstream = "127.0.0.1:8080"
+profile = "hybrid"
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+classical_cert = "/pki/server-p384.crt"
+classical_key = "/pki/server-p384.key"
+
+# Partner listener: PQC only, mutual TLS, only pinned ML-DSA-87 identities.
+[[listener]]
+name = "pinned"
+mode = "inbound"
+listen = "0.0.0.0:9443"
+upstream = "127.0.0.1:8080"
+profile = "pqc-only"
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+trust = ["/pki/root-mldsa87.crt"]
+allowed_peers = "/pki/pins.txt"

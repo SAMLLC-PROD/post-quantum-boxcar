@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Build the sidecar image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build (the Dockerfile refuses OpenSSL below 3.5.10)
+        run: |
+          N=$(sh sidecar/product-name.sh)
+          V=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' sidecar/lattice_sidecar/__init__.py)
+          docker build -f sidecar/Dockerfile --target sidecar \
+            --build-arg PRODUCT_NAME="$N" --build-arg VERSION="$V" --build-arg REVISION="$GITHUB_SHA" \
+            -t "$N:ci" .
+      - name: Smoke (--version, and --check on the example config with a throwaway PKI)
+        run: |
+          N=$(sh sidecar/product-name.sh)
+          docker run --rm --network none "$N:ci" --version
+          W=$(mktemp -d) && mkdir -p "$W/pki"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD/sidecar/packaging/examples:/ex:ro" \
+            -v "$W/pki:/out" --entrypoint sh "$N:ci" /ex/gen-test-pki.sh /out
+          docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
+            -v "$PWD/sidecar/packaging/examples/inbound.toml:/etc/lattice-sidecar/sidecar.toml:ro" \
+            -v "$W/pki:/etc/lattice-sidecar/pki:ro" "$N:ci" --check
+
+  suite:
+    name: Full test suite (reference image, network off)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the reference test image (Python 3.15, OpenSSL >= 3.5.10)
+        run: docker build -t sidecar-test:local sidecar/tests/fixtures/test-image
+      - name: Run the suite
+        run: |
+          docker run --rm --network none -v "$PWD:/src:ro" --tmpfs /w:exec sidecar-test:local \
+            sh /src/sidecar/tests/fixtures/test-image/run.sh -rfEs
+
+  harness:
+    name: Harness tests (interop, bench, legacy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "pytest==9.*"
+      - run: python -m pytest -q -p no:cacheprovider -rfEs sidecar/interop/tests sidecar/bench/tests sidecar/legacy/tests

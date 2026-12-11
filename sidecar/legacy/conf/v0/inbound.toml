@@ -1,0 +1,43 @@
+# S3 legacy matrix, inbound sidecar (wave 1: the v0 config schema, run on v0 code).
+# Shares the app's network namespace; APP_PORT is set per stack by its compose file.
+# v0 has no cnsa2 profile: `pqc-only` (SecP384r1MLKEM1024 > MLKEM1024, mldsa87) is the
+# nearest v0 equivalent of cnsa2 with fallback off, and `hybrid` of cnsa2 with
+# fallback on. Wave 2 uses ../v1/inbound.toml (crypto_profile = "cnsa2").
+
+[admin]
+listen = "127.0.0.1:9901"
+
+# The link: mTLS, client pinned, fallback off. Only the outbound sidecar uses it.
+[[listener]]
+name = "link"
+mode = "inbound"
+listen = "0.0.0.0:9443"
+upstream = "127.0.0.1:${APP_PORT}"
+profile = "pqc-only"
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+trust = ["/pki/root-mldsa87.crt"]
+allowed_peers = "/pki/pins.txt"
+
+# Twin of the link for pqc-scan (it has no client-certificate option): the same
+# profile and server identity, NO client certificate required. Graded, never used.
+[[listener]]
+name = "twin-strict"
+mode = "inbound"
+listen = "0.0.0.0:9444"
+upstream = "127.0.0.1:${APP_PORT}"
+profile = "pqc-only"
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+
+# Twin with classical fallback ON (P-384 group + P-384/ECDSA-SHA384 cert slot).
+[[listener]]
+name = "twin-fallback"
+mode = "inbound"
+listen = "0.0.0.0:9445"
+upstream = "127.0.0.1:${APP_PORT}"
+profile = "hybrid"
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+classical_cert = "/pki/server-p384.crt"
+classical_key = "/pki/server-p384.key"

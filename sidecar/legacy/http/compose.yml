@@ -1,0 +1,49 @@
+# S3 legacy matrix: plain HTTP: traefik/whoami (the v0 demo app) and curl. Run with: sh sidecar/legacy/run.sh http
+# The server and client are STOCK images, pinned by digest, with no code change. Every
+# flag and env variable given to them is listed in sidecar/legacy/README.md.
+name: ${LEGACY_PROJECT:?run via sidecar/legacy/run.sh}
+
+services:
+  certgen:
+    extends: {file: ../common.yml, service: certgen}
+
+  server:
+    image: traefik/whoami:v1.11@sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab
+    pull_policy: never
+    command: ["--port", "8080"]
+    networks:
+      legacy:
+        aliases: [server]
+
+  sidecar-in:
+    extends: {file: ../common.yml, service: sidecar-in}
+    network_mode: "service:server"
+    environment: {APP_PORT: "8080"}
+    depends_on:
+      certgen: {condition: service_completed_successfully}
+      server: {condition: service_started}
+
+  client:
+    image: curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+    pull_policy: never
+    entrypoint: ["sleep", "100000"]
+    networks: [legacy]
+
+  sidecar-out:
+    extends: {file: ../common.yml, service: sidecar-out}
+    network_mode: "service:client"
+    environment: {APP_PORT: "8080"}
+    depends_on:
+      sidecar-in: {condition: service_healthy}
+      client: {condition: service_started}
+
+
+  probe:
+    extends: {file: ../common.yml, service: probe}
+    network_mode: "service:client"
+
+networks:
+  legacy: {}
+
+volumes:
+  pki: {}

@@ -1,0 +1,85 @@
+# Sidecar v0 demo. From the repo root:
+#   sh sidecar/demo/compose.sh run --rm --build demo
+# compose.sh exports the image and project names from the ONE name constant
+# (sidecar/lattice_sidecar/product.py) and runs `docker compose -f` on this file.
+# Plain `docker compose -f` without those variables stops with a message.
+# (`run` starts the dependency chain and returns the proof runner's exit code.
+# Do NOT use `up --exit-code-from demo`: it implies --abort-on-container-exit, so
+# the one-shot certgen exiting 0 tears the whole stack down before any proof.)
+# app/sidecar/client-sidecar stay up afterwards; `sh sidecar/demo/verify-tcp.sh`
+# then runs independent TCP checks (stock openssl s_client, host openssl/curl).
+# Brings up: certgen (ephemeral demo PKI into a volume) -> app (unmodified
+# traefik/whoami, plain HTTP, no published port) + sidecar (PQC/hybrid in front
+# of it) + client-sidecar (outbound mode) -> demo (runs the proofs, exits).
+# No keys in the repo or image; all key material lives in the `pki` volume.
+# `sh sidecar/demo/compose.sh down -v` removes it.
+
+name: ${DEMO_PROJECT:?run via sidecar/demo/compose.sh}
+
+x-sidecar-image: &sidecar-image
+  build:
+    context: ../..
+    dockerfile: sidecar/Dockerfile
+    target: sidecar
+    args:
+      PRODUCT_NAME: ${PRODUCT_NAME:?run via sidecar/demo/compose.sh}
+  image: ${IMAGE_NAME:?run via sidecar/demo/compose.sh}:0.1.0
+
+services:
+  certgen:
+    build:
+      context: ../..
+      dockerfile: sidecar/Dockerfile
+      target: certgen
+    image: ${CERTGEN_IMAGE_NAME:?run via sidecar/demo/compose.sh}:0.1.0
+    environment:
+      SAN: "DNS:sidecar,DNS:localhost,IP:127.0.0.1"
+    volumes:
+      - pki:/pki
+    # keys are 0640; give the sidecar's group (10001) read access
+    entrypoint: ["sh", "-c", "sh /usr/local/bin/gen-demo-pki.sh /pki && chgrp -R 10001 /pki && chmod 750 /pki"]
+
+  app:
+    # The UNMODIFIED application: plain HTTP on :8080, knows nothing about PQC.
+    image: traefik/whoami:v1.11
+    command: ["--port", "8080"]
+    networks:
+      demo:
+        # the sidecar shares this network namespace, so peers reach it as "sidecar"
+        aliases: [sidecar]
+    # no ports published to the host; peers use the sidecar's :8443 / :9443
+
+  sidecar:
+    <<: *sidecar-image
+    network_mode: "service:app"   # share the app's localhost, like a k8s sidecar
+    depends_on:
+      certgen: {condition: service_completed_successfully}
+      app: {condition: service_started}
+    volumes:
+      - pki:/pki:ro
+      - ./sidecar.toml:/etc/lattice-sidecar/sidecar.toml:ro
+
+  client-sidecar:
+    <<: *sidecar-image
+    networks: [demo]
+    depends_on:
+      sidecar: {condition: service_healthy}
+    volumes:
+      - pki:/pki:ro
+      - ./client-sidecar.toml:/etc/lattice-sidecar/sidecar.toml:ro
+
+  demo:
+    <<: *sidecar-image
+    networks: [demo]
+    depends_on:
+      client-sidecar: {condition: service_healthy}
+    volumes:
+      - pki:/pki:ro
+      - ./run-proofs.sh:/run-proofs.sh:ro
+    entrypoint: ["sh", "/run-proofs.sh"]
+
+networks:
+  demo: {}
+
+volumes:
+  pki: {}

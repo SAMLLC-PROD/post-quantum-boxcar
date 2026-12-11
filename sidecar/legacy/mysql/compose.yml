@@ -1,0 +1,49 @@
+# S3 legacy matrix: MySQL 8.4 (mysql, mysqlslap). Run with: sh sidecar/legacy/run.sh mysql
+# The server and client are STOCK images, pinned by digest, with no code change. Every
+# flag and env variable given to them is listed in sidecar/legacy/README.md.
+name: ${LEGACY_PROJECT:?run via sidecar/legacy/run.sh}
+
+services:
+  certgen:
+    extends: {file: ../common.yml, service: certgen}
+
+  server:
+    image: mysql:8.4@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+    pull_policy: never
+    environment: {MYSQL_ROOT_PASSWORD: "${LEGACY_DB_PASSWORD:?run via sidecar/legacy/run.sh}"}
+    networks:
+      legacy:
+        aliases: [server]
+
+  sidecar-in:
+    extends: {file: ../common.yml, service: sidecar-in}
+    network_mode: "service:server"
+    environment: {APP_PORT: "3306"}
+    depends_on:
+      certgen: {condition: service_completed_successfully}
+      server: {condition: service_started}
+
+  client:
+    image: mysql:8.4@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+    pull_policy: never
+    entrypoint: ["sleep", "100000"]
+    networks: [legacy]
+
+  sidecar-out:
+    extends: {file: ../common.yml, service: sidecar-out}
+    network_mode: "service:client"
+    environment: {APP_PORT: "3306"}
+    depends_on:
+      sidecar-in: {condition: service_healthy}
+      client: {condition: service_started}
+
+
+  probe:
+    extends: {file: ../common.yml, service: probe}
+    network_mode: "service:client"
+
+networks:
+  legacy: {}
+
+volumes:
+  pki: {}

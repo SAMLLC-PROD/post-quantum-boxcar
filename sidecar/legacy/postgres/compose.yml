@@ -1,0 +1,66 @@
+# S3 legacy matrix: PostgreSQL 17 (psql, pgbench). Run with: sh sidecar/legacy/run.sh postgres
+# The server and client are STOCK images, pinned by digest, with no code change. Every
+# flag and env variable given to them is listed in sidecar/legacy/README.md.
+name: ${LEGACY_PROJECT:?run via sidecar/legacy/run.sh}
+
+services:
+  certgen:
+    extends: {file: ../common.yml, service: certgen}
+
+  server:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    pull_policy: never
+    environment: {POSTGRES_PASSWORD: "${LEGACY_DB_PASSWORD:?run via sidecar/legacy/run.sh}"}
+    networks:
+      legacy:
+        aliases: [server]
+
+  sidecar-in:
+    extends: {file: ../common.yml, service: sidecar-in}
+    network_mode: "service:server"
+    environment: {APP_PORT: "5432"}
+    depends_on:
+      certgen: {condition: service_completed_successfully}
+      server: {condition: service_started}
+
+  # Native-TLS configuration of the same stock server (scanned "before"; not on the sidecar path).
+  # Server flags only: ssl=on with the classical P-384/ECDSA-SHA384 test cert. Runs as uid 70
+  # (the image's postgres user) with gid 10001 so it can read the 0640 key in the pki volume.
+  server-tls:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    pull_policy: never
+    profiles: [native-tls]
+    user: "70:10001"
+    environment: {POSTGRES_PASSWORD: "${LEGACY_DB_PASSWORD:?run via sidecar/legacy/run.sh}"}
+    command: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/pki/server-p384.crt",
+              "-c", "ssl_key_file=/pki/server-p384.key"]
+    volumes: ["pki:/pki:ro"]
+    depends_on: {certgen: {condition: service_completed_successfully}}
+    networks:
+      legacy:
+        aliases: [server-tls]
+
+  client:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    pull_policy: never
+    entrypoint: ["sleep", "100000"]
+    networks: [legacy]
+
+  sidecar-out:
+    extends: {file: ../common.yml, service: sidecar-out}
+    network_mode: "service:client"
+    environment: {APP_PORT: "5432"}
+    depends_on:
+      sidecar-in: {condition: service_healthy}
+      client: {condition: service_started}
+
+
+  probe:
+    extends: {file: ../common.yml, service: probe}
+    network_mode: "service:client"
+
+networks:
+  legacy: {}
+
+volumes:
+  pki: {}

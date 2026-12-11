@@ -1,0 +1,16 @@
+# Compose override used by sidecar/build/test-arch.sh: runs the demo's sidecar,
+# client-sidecar and demo services from the image test-arch.sh built for one
+# arch (bake target `sidecar`, base pinned by digest) instead of building
+# sidecar/Dockerfile on the host's arch. Only those three services change; the
+# app (traefik/whoami) and certgen run on the host's arch, as peers.
+#   sh sidecar/demo/compose.sh -f sidecar/build/demo-arch.yml run --rm --build demo
+# with S7_ARCH (amd64|arm64) and S7_TAG (the local tag) in the environment.
+x-arch: &arch
+  platform: linux/${S7_ARCH:?run via sidecar/build/test-arch.sh}
+  image: ${IMAGE_NAME:?run via sidecar/demo/compose.sh}:${S7_TAG:?run via sidecar/build/test-arch.sh}
+  build: !reset null
+
+services:
+  sidecar: *arch
+  client-sidecar: *arch
+  demo: *arch

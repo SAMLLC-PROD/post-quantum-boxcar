@@ -1,0 +1,28 @@
+# Production compose example: ONE outbound sidecar (your unmodified client
+# speaks plain TCP to it; it speaks PQC TLS to the partner). ICD I-7.
+#
+#   cp compose/outbound.yml examples/outbound.toml examples/env.example DEPLOY_DIR/
+#   cd DEPLOY_DIR && mv outbound.toml sidecar.toml && mv env.example .env   # then edit both
+#   docker compose -f outbound.yml run --rm sidecar --check
+#   docker compose -f outbound.yml up -d
+#
+# The plain-TCP side is published on the HOST'S LOOPBACK only (127.0.0.1:18080):
+# anything that can reach it gets a PQC link to your partner, so do not publish
+# it wider unless you mean to. Same read-only rules as inbound.yml.
+
+services:
+  sidecar:
+    image: ${SIDECAR_IMAGE:?set SIDECAR_IMAGE in .env (image by digest, see env.example)}
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    volumes:
+      - ${SIDECAR_CONFIG:-./sidecar.toml}:/etc/lattice-sidecar/sidecar.toml:ro
+      - ${SIDECAR_PKI:-./pki}:/etc/lattice-sidecar/pki:ro
+    ports:
+      - "127.0.0.1:${SIDECAR_PUBLISH:-18080}:18080"
+    stop_grace_period: 15s
+    restart: unless-stopped

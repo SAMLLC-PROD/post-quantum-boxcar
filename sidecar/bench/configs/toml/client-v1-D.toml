@@ -1,0 +1,32 @@
+# Bench client sidecar, v1 schema (ICD I-1). Config D: cnsa2, no fallback (SecP384r1MLKEM1024, ML-DSA-87).
+# Needs S1 merged (on v0 `--check` exits 2 and run.sh records NOT RUNNABLE).
+config_version = 1
+
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "bench"
+mode = "outbound"
+listen = "127.0.0.1:18080"
+upstream = "sidecar:9443"
+server_name = "sidecar"
+crypto_profile = "cnsa2"
+classical_fallback = false
+cert = "/pki/client-known.crt"
+key = "/pki/client-known.key"
+trust = ["/pki/root-mldsa87.crt"]
+allowed_peers = "/pki/srv-pins-mldsa87.txt"
+
+[[listener]]
+name = "http"
+mode = "outbound"
+listen = "127.0.0.1:18081"
+upstream = "sidecar:9444"
+server_name = "sidecar"
+crypto_profile = "cnsa2"
+classical_fallback = false
+cert = "/pki/client-known.crt"
+key = "/pki/client-known.key"
+trust = ["/pki/root-mldsa87.crt"]
+allowed_peers = "/pki/srv-pins-mldsa87.txt"

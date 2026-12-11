@@ -1,0 +1,21 @@
+# Inbound example (ICD I-1, config schema v1): PQC TLS in front of an unmodified
+# app. Peers connect to :9443 with SecP384r1MLKEM1024 + ML-DSA-87 (profile cnsa2,
+# no classical fallback) and must present a client cert whose SPKI pin is listed.
+# Key material is mounted read-only at /etc/lattice-sidecar/pki (compose) or
+# passed with LoadCredential= (systemd: use ${CREDENTIALS_DIRECTORY}/pki_<file>).
+config_version = 1
+
+[admin]
+listen = "127.0.0.1:9901"          # loopback only: /health /ready /about
+
+[[listener]]
+name = "partner-in"
+mode = "inbound"
+listen = "0.0.0.0:9443"
+upstream = "app:8080"              # your unmodified app (host:port or unix:/path)
+crypto_profile = "cnsa2"
+classical_fallback = false
+cert = "/etc/lattice-sidecar/pki/server-mldsa87.crt"
+key = "/etc/lattice-sidecar/pki/server-mldsa87.key"
+trust = ["/etc/lattice-sidecar/pki/root-mldsa87.crt"]
+allowed_peers = "/etc/lattice-sidecar/pki/pins.txt"

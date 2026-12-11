@@ -1,0 +1,32 @@
+# Bench client sidecar, v1 schema (ICD I-1). Config C-mldsa65: web-compatible; the server presents its ML-DSA-65 identity (mldsa* sigalgs offered first).
+# Needs S1 merged (on v0 `--check` exits 2 and run.sh records NOT RUNNABLE).
+config_version = 1
+
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "bench"
+mode = "outbound"
+listen = "127.0.0.1:18080"
+upstream = "sidecar:9443"
+server_name = "sidecar"
+crypto_profile = "web-compatible"
+classical_fallback = false
+cert = "/pki/client-mldsa65.crt"
+key = "/pki/client-mldsa65.key"
+trust = ["/pki/root-mldsa65.crt"]
+allowed_peers = "/pki/srv-pins-mldsa65.txt"
+
+[[listener]]
+name = "http"
+mode = "outbound"
+listen = "127.0.0.1:18081"
+upstream = "sidecar:9444"
+server_name = "sidecar"
+crypto_profile = "web-compatible"
+classical_fallback = false
+cert = "/pki/client-mldsa65.crt"
+key = "/pki/client-mldsa65.key"
+trust = ["/pki/root-mldsa65.crt"]
+allowed_peers = "/pki/srv-pins-mldsa65.txt"

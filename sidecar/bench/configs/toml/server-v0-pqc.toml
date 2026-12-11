@@ -1,0 +1,26 @@
+# Bench server sidecar, v0 schema: D0 (v0 pair, profile pqc-only = cnsa2 without fallback).
+# Shares the app's netns: 9443 -> bench app :8080, 9444 -> whoami :8081. mTLS + pins.
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "bench"
+mode = "inbound"
+listen = "0.0.0.0:9443"
+upstream = "127.0.0.1:8080"
+profile = "pqc-only"
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+trust = ["/pki/root-mldsa87.crt"]
+allowed_peers = "/pki/pins-all.txt"
+
+[[listener]]
+name = "http"
+mode = "inbound"
+listen = "0.0.0.0:9444"
+upstream = "127.0.0.1:8081"
+profile = "pqc-only"
+cert = "/pki/server-mldsa87.crt"
+key = "/pki/server-mldsa87.key"
+trust = ["/pki/root-mldsa87.crt"]
+allowed_peers = "/pki/pins-all.txt"

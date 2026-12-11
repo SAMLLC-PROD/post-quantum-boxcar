@@ -1,0 +1,18 @@
+# Outbound sidecar for a legacy client: plain HTTP in on :18080, out over
+# PQC-only TLS to the server sidecar's pinned listener, presenting the pinned
+# client-known identity and pinning the server's ML-DSA-87 key.
+
+[admin]
+listen = "0.0.0.0:9901"
+
+[[listener]]
+name = "to-app"
+mode = "outbound"
+listen = "0.0.0.0:18080"
+upstream = "sidecar:9443"
+server_name = "sidecar"
+profile = "pqc-only"
+trust = ["/pki/root-mldsa87.crt"]
+cert = "/pki/client-known.crt"
+key = "/pki/client-known.key"
+allowed_peers = "/pki/server-pin.txt"

@@ -1,0 +1,32 @@
+# Bench client sidecar, v1 schema (ICD I-1). Config C-ecdsa: web-compatible (X25519MLKEM768 first); the server has only an ECDSA P-256 identity.
+# Needs S1 merged (on v0 `--check` exits 2 and run.sh records NOT RUNNABLE).
+config_version = 1
+
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "bench"
+mode = "outbound"
+listen = "127.0.0.1:18080"
+upstream = "sidecar:9443"
+server_name = "sidecar"
+crypto_profile = "web-compatible"
+classical_fallback = false
+cert = "/pki/client-p256.crt"
+key = "/pki/client-p256.key"
+trust = ["/pki/root-p384.crt"]
+allowed_peers = "/pki/srv-pins-p256.txt"
+
+[[listener]]
+name = "http"
+mode = "outbound"
+listen = "127.0.0.1:18081"
+upstream = "sidecar:9444"
+server_name = "sidecar"
+crypto_profile = "web-compatible"
+classical_fallback = false
+cert = "/pki/client-p256.crt"
+key = "/pki/client-p256.key"
+trust = ["/pki/root-p384.crt"]
+allowed_peers = "/pki/srv-pins-p256.txt"

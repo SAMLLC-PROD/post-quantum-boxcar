@@ -1,0 +1,38 @@
+# Bench client sidecar, v1 schema (ICD I-1). Config B: offers ONLY secp384r1 + ecdsa_secp384r1_sha384 (custom profile). A classical-only custom profile conflicts with I-2 rule 1 (hybrid always): see ICR-1-S4; this file follows that ICR's option 1 and is untested until it is decided.
+# Needs S1 merged (on v0 `--check` exits 2 and run.sh records NOT RUNNABLE).
+config_version = 1
+
+[admin]
+listen = "127.0.0.1:9901"
+
+[[listener]]
+name = "bench"
+mode = "outbound"
+listen = "127.0.0.1:18080"
+upstream = "sidecar:9443"
+server_name = "sidecar"
+crypto_profile = "custom:bench-classical"
+classical_fallback = true
+cert = "/pki/client-p384.crt"
+key = "/pki/client-p384.key"
+trust = ["/pki/root-p384.crt"]
+allowed_peers = "/pki/srv-pins-p384.txt"
+
+[[listener]]
+name = "http"
+mode = "outbound"
+listen = "127.0.0.1:18081"
+upstream = "sidecar:9444"
+server_name = "sidecar"
+crypto_profile = "custom:bench-classical"
+classical_fallback = true
+cert = "/pki/client-p384.crt"
+key = "/pki/client-p384.key"
+trust = ["/pki/root-p384.crt"]
+allowed_peers = "/pki/srv-pins-p384.txt"
+
+[profile.bench-classical]
+base = "cnsa2"
+groups = ["secp384r1"]
+sigalgs = ["ecdsa_secp384r1_sha384"]
+ciphersuites = ["TLS_AES_256_GCM_SHA384"]

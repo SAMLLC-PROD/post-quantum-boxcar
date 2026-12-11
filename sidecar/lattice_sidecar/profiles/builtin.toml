@@ -1,0 +1,117 @@
+# Built-in crypto profiles (ICD I-2). Owner: S1. This file IS the profile table:
+# profile.py reads it and holds no algorithm list of its own.
+#
+# Changing a built-in's algorithms means a new profile_version, a CHANGELOG line
+# and a new value in /about (I-2 rule 2). tests/test_profiles.py pins every list
+# below to the ICD I-2 table, so an edit here without an ICD change fails.
+#
+# Every name is an exact OpenSSL 3.5 name, checked against the RUNNING OpenSSL
+# when a listener uses the profile (unknown = startup refusal, exit 3). No
+# OpenSSL list syntax (? * / - DEFAULT) is allowed anywhere: profile.py builds
+# the colon lists from validated names only.
+#
+# Keys:
+#   groups                  key exchange, in preference order; RFC 10024 hybrids first
+#   fallback_groups         appended when the listener sets classical_fallback = true
+#   fallback_tier           true: OpenSSL gets the groups as two preference tiers,
+#                           "<groups>/<fallback_groups>", so a client that offers any
+#                           group of the first tier always gets one, even when its
+#                           first key share is classical (OpenSSL 3.5 picks by the
+#                           client's key share only WITHIN a tier). false: one flat
+#                           list (v0 behaviour: a classical key share first wins).
+#                           The "/" is the only list syntax, written by code between
+#                           two lists of validated names.
+#   sigalgs                 handshake signature algorithms (CertificateVerify)
+#   fallback_sigalgs        appended when fallback is on, and (if
+#                           fallback_sigalgs_need_classical_cert) the listener has
+#                           a classical identity (inbound) or is outbound
+#   sigalgs_cert            signature algorithms accepted on the peer's certificate
+#                           CHAIN (I-2 rule 7); ["*"] = not restricted (v0 behaviour)
+#   fallback_sigalgs_cert   appended to sigalgs_cert when fallback is on
+#   ciphersuites            TLS 1.3 suites
+#   pq_slot                 key algorithms allowed in the pq identity slot (cert/key);
+#                           ["*"] = not checked (v0 behaviour)
+#   classical_slot          key algorithms allowed in the classical slot; RSA means
+#                           RSA >= rsa_min_bits
+#   classical_slot_needs_fallback   the classical slot is refused with fallback off
+#   inbound_requires        the slot an inbound listener must fill: "pq" | "classical"
+#   trust_system            trust = "system" allowed (outbound only)
+#   allow_pure_pq           pure MLKEM* groups allowed (I-2 rule 1)
+#   kem_mode_768_refuses    LATTICE_KEM_MODE=768 refuses listeners on this profile
+#   inbound_pq_cert_opt_in  an inbound listener serves its pq slot only with
+#                           web_pq_cert = true (the maintainer's ruling on ICR-1-S2, 2026-12-08:
+#                           stock Chrome 158+ is served the ML-DSA cert and rejects it)
+#   internal                not selectable by name in a config (v0-compat only)
+
+[cnsa2]
+profile_version = 1
+groups = ["SecP384r1MLKEM1024"]
+fallback_groups = ["secp384r1"]
+fallback_tier = true
+sigalgs = ["mldsa87"]
+fallback_sigalgs = ["ecdsa_secp384r1_sha384"]
+fallback_sigalgs_need_classical_cert = true
+sigalgs_cert = ["mldsa87"]
+fallback_sigalgs_cert = ["ecdsa_secp384r1_sha384"]
+ciphersuites = ["TLS_AES_256_GCM_SHA384"]
+pq_slot = ["ML-DSA-87"]
+classical_slot = ["EC-P384"]
+classical_slot_needs_fallback = true
+inbound_requires = "pq"
+trust_system = false
+allow_pure_pq = false
+kem_mode_768_refuses = true
+inbound_pq_cert_opt_in = false
+internal = false
+
+[web-compatible]
+profile_version = 1
+groups = ["X25519MLKEM768", "SecP384r1MLKEM1024", "SecP256r1MLKEM768"]
+fallback_groups = ["x25519", "secp256r1", "secp384r1"]
+fallback_tier = true
+sigalgs = ["mldsa87", "mldsa65", "mldsa44", "ecdsa_secp256r1_sha256", "ecdsa_secp384r1_sha384",
+           "rsa_pss_rsae_sha256", "rsa_pss_rsae_sha384", "rsa_pss_rsae_sha512"]
+fallback_sigalgs = []
+fallback_sigalgs_need_classical_cert = false
+# Web PKI chains are still signed with RSA PKCS#1 v1.5 and ECDSA (I-2 rule 7).
+sigalgs_cert = ["mldsa87", "mldsa65", "mldsa44", "ecdsa_secp256r1_sha256", "ecdsa_secp384r1_sha384",
+                "ecdsa_secp521r1_sha512", "rsa_pss_rsae_sha256", "rsa_pss_rsae_sha384", "rsa_pss_rsae_sha512",
+                "rsa_pss_pss_sha256", "rsa_pss_pss_sha384", "rsa_pss_pss_sha512",
+                "rsa_pkcs1_sha256", "rsa_pkcs1_sha384", "rsa_pkcs1_sha512"]
+fallback_sigalgs_cert = []
+ciphersuites = ["TLS_AES_256_GCM_SHA384", "TLS_AES_128_GCM_SHA256", "TLS_CHACHA20_POLY1305_SHA256"]
+pq_slot = ["ML-DSA-87", "ML-DSA-65", "ML-DSA-44"]
+classical_slot = ["EC-P256", "EC-P384", "RSA"]
+rsa_min_bits = 2048
+classical_slot_needs_fallback = false
+inbound_requires = "classical"
+trust_system = true
+allow_pure_pq = false
+kem_mode_768_refuses = false
+inbound_pq_cert_opt_in = true
+internal = false
+
+# v0-compat (ICD I-1 "v0 compatibility"): what a v0 file (no config_version)
+# maps to. Exactly v0's lists: cnsa2 + pure MLKEM1024 (v0 accepted it), v0's
+# sigalg rule (ECDSA P-384 offered whenever fallback is on) and no chain-sigalg
+# restriction and no slot-algorithm check (v0 had neither), so every v0 config negotiates what it did in v0.
+[cnsa2-v0compat]
+profile_version = 1
+groups = ["SecP384r1MLKEM1024", "MLKEM1024"]
+fallback_groups = ["secp384r1"]
+fallback_tier = false
+sigalgs = ["mldsa87"]
+fallback_sigalgs = ["ecdsa_secp384r1_sha384"]
+fallback_sigalgs_need_classical_cert = false
+sigalgs_cert = ["*"]
+fallback_sigalgs_cert = []
+ciphersuites = ["TLS_AES_256_GCM_SHA384"]
+pq_slot = ["*"]          # v0 did not check slot algorithms
+classical_slot = ["*"]
+classical_slot_needs_fallback = true
+inbound_requires = "pq"
+trust_system = false
+allow_pure_pq = true
+kem_mode_768_refuses = true
+inbound_pq_cert_opt_in = false
+internal = true

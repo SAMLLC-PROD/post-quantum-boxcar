@@ -1,0 +1,16 @@
+# The OpenSSL packages the image installs, pinned by file SHA-256 per arch (ICD I-7,
+# review finding 3). The Dockerfile fetches exactly these files from the base's
+# Alpine v3.23 repositories, refuses the build if any file name or digest differs,
+# and installs them offline. apk still checks each package's Alpine signature.
+# Format: <apk --print-arch> <file> <sha256>. Read 2026-12-05 with apk fetch in the
+# x86_64 and aarch64 images (results/s6/fix/f3-apk-pins-*.log).
+# When Alpine replaces a package (a new -rN or a CVE fix), the build fails closed:
+# fetch the new files on both arches, check the version, and update this file.
+x86_64 ca-certificates-20261020-r0.apk 0ff2550833ee3e5ace48fab67147b49f80b77dfe34ab85e5a3ba63b178710d53
+x86_64 libcrypto3-3.5.10-r0.apk e36330f81a5177dcb9d77d14ea8a19563269a45d5bf7e8f8b6f4d54d4a51f86f
+x86_64 libssl3-3.5.10-r0.apk 789b9a61675f4c0318818a892b3d5764837d3e9d72683cd86b92d392385c4fa3
+x86_64 openssl-3.5.10-r0.apk 142dc731831d79b1098a8ca27042a341c0c116d6371fe553a3bdeb5f9b6553d9
+aarch64 ca-certificates-20261020-r0.apk dff46a0de98dff0f3c865752da06ab4524ce40b67c260b4807dc7ed1b1611374
+aarch64 libcrypto3-3.5.10-r0.apk 233e91c5384879545d29a74188591e6e8022936715703ca5bbb39035ef821650
+aarch64 libssl3-3.5.10-r0.apk ff7acc47c314b825b88f64b9dcbb79fa59d679bca04a27bb311412adb9b0863b
+aarch64 openssl-3.5.10-r0.apk fe819e2198ff86fbfa25440d57ea8055eac21023410f3bab58853d1cbc9908a4
