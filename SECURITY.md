@@ -10,6 +10,9 @@ We still want every security report, and we treat them as private until a fix is
 Use GitHub's private vulnerability reporting: go to this repository's **Security** tab and choose
 **Report a vulnerability**. Only the maintainers see the report.
 
+If a report lands in a public issue, pull request or comment anyway, our triage bot moves it into a
+private draft advisory, credits the reporter and hides the public text: see [BOT.md](BOT.md).
+
 Please include:
 
 - the version or commit, and how you run it (image, compose, systemd; the profile in use);
